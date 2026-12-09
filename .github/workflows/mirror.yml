@@ -1,0 +1,41 @@
+name: Mirror WPC PPP KMZs
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild even if the cycle is unchanged"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: build
+        run: python3 tools/mirror.py site ${{ inputs.force && '--force' || '' }}
+      - if: steps.build.outputs.changed == 'true'
+        uses: actions/configure-pages@v5
+      - if: steps.build.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - if: steps.build.outputs.changed == 'true'
+        id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      # Known flake ("Found 0 artifact(s)"): retry once after a pause. A second failure ends the run red.
+      - if: steps.build.outputs.changed == 'true' && steps.deploy.outcome == 'failure'
+        run: sleep 45
+      - if: steps.build.outputs.changed == 'true' && steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4
