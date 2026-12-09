@@ -25,11 +25,27 @@ A product with no file that cycle is published as an **empty valid KMZ** and lis
 Same cycle as the live site: nothing is deployed. Any download or validation failure ends the run red before the deploy,
 so the last good site stays up.
 
+## Scheduling (cron-job.org)
+GitHub's own schedule is unreliable, so a cron-job.org job starts the workflow every 15 minutes. Most runs find the same
+cycle and deploy nothing (10 to 20 s); a new cycle is deployed by the next run after WPC publishes it.
+
+- URL: `POST https://api.github.com/repos/justingehrts/nws-prob-precip/actions/workflows/mirror.yml/dispatches`
+- Body: `{"ref":"main"}`
+- Headers: `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`,
+  `Content-Type: application/json`, `User-Agent: nws-prob-precip-cron`
+- Success is HTTP 204 with an empty body. Failure notifications are on in cron-job.org.
+- Token: fine-grained personal access token, this repository only, **Actions: Read and write**, nothing else.
+  It has an expiry date; when it expires the updates stop, and the tab will show "Outdated" after about 3 hours.
+  The token lives only in cron-job.org, never in this repo.
+
 ## Verified / not verified
 Verified: on GitHub, the first forced run succeeded and published 42 files (10Z cycle), which download intact.
 Verified (run locally on Dec 9, 2026): 42 valid files, 52 MB, for the 10Z and 11Z cycles; every fill color is alpha `ff`.
 Verified in Max: `snow_expected/12z_day1.kmz` loads (before the opacity change).
 WPC's KMZ holds one `.kml` named after the file (not `doc.kml`).
 
-Not verified: the workflow on GitHub, Pages deploy and its retry, the cron-job.org trigger, that Max loads these files,
-how long after the hour a new cycle appears, behaviour with absent products (empty placeholder path is untested live).
+Verified on GitHub (Dec 9, 2026): manual and cron-started runs; a new cycle (12Z) deployed by a scheduled run; the unchanged-cycle skip
+(green run, no deploy); opaque fills load in Max.
+
+Not verified: the Pages deploy retry, the red-run failure path, the empty placeholder for an absent product on a real cycle,
+that every product loads well in Max, exact cycle timing (cycles seemed to finish 24 to 55 minutes past the hour).
