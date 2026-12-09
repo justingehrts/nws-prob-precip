@@ -32,7 +32,13 @@ PRODUCTS = {
     "ice_prob_gt_0p10in": "prob_zr_exceeding_0p10_in",
     "ice_prob_gt_0p25in": "prob_zr_exceeding_0p25_in",
 }
+# The published addresses are fixed: accumulation hours -> day numbers (days from the cycle date to the 12Z window end).
+# Later cycles also have day3; it is ignored so the address list never changes. A wanted day with no window this
+# cycle (e.g. a late-evening cycle has no day1) is published as an empty KMZ.
+WANTED = {24: (1, 2), 48: (2,)}
 MAX_BYTES = 15_000_000
+# WPC ships its fills at alpha 0x75 (~46% opaque). Every <color> is rewritten to this alpha (hex 00-ff; "ff" = opaque).
+FILL_ALPHA = "ff"
 EMPTY_KML = ('<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
              '<name>No data this cycle</name></Document></kml>')
 
@@ -75,6 +81,18 @@ def valid_kmz(data):
         return False
 
 
+def set_alpha(data):
+    """Return a KMZ whose every <color>aabbggrr</color> has alpha FILL_ALPHA; everything else is untouched."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        i = [x for x in z.infolist() if x.filename.lower().endswith(".kml")][0]
+        text = z.read(i).decode("utf-8")
+    text, n = re.subn(r"(<color>)[0-9a-fA-F]{2}(?=[0-9a-fA-F]{6}</color>)", r"\g<1>" + FILL_ALPHA, text)
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(i.filename, text.encode("utf-8"))
+    return b.getvalue()
+
+
 def empty_kmz():
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
@@ -105,7 +123,7 @@ def main():
         live = json.loads(get(f"{a.live_base}/status.json", tries=1, binary=False))
     except Exception:
         pass
-    if live and live.get("cycle") == cycle and not live.get("missingFromLive") and not a.force:
+    if live and live.get("cycle") == cycle and live.get("fillAlpha") == FILL_ALPHA and not a.force:
         print(f"cycle {cycle} already published; nothing to do")
         set_output("changed", "false")
         return
@@ -130,16 +148,18 @@ def main():
             end = cyc + dt.timedelta(hours=fh)
             if end.hour == 12:
                 ends[fh] = end
-        order = sorted(ends)
-        for fh in order:
-            day = (ends[fh].date() - cyc.date()).days
-            windows.setdefault(f"{acc}hr", {})[f"12z_day{day}"] = {
-                "fhour": fh, "endsUtc": ends[fh].strftime("%Y-%m-%dT%H:%MZ")}
-        for name, token in PRODUCTS.items():
-            for fh in order:
-                day = (ends[fh].date() - cyc.date()).days
+        by_day = {(e.date() - cyc.date()).days: (fh, e) for fh, e in ends.items()}
+        for day in WANTED[acc]:
+            if day in by_day:
+                fh, e = by_day[day]
+                windows.setdefault(f"{acc}hr", {})[f"12z_day{day}"] = {
+                    "fhour": fh, "endsUtc": e.strftime("%Y-%m-%dT%H:%MZ")}
+            else:
+                fh = None
+                windows.setdefault(f"{acc}hr", {})[f"12z_day{day}"] = None
+            for name, token in PRODUCTS.items():
                 rel = f"{REGION}/{acc}hr/{name}/12z_day{day}.kmz"
-                fname = f"ppp_{REGION}_{acc}hr_{token}_{cycle}f{fh:03d}.kmz"
+                fname = f"ppp_{REGION}_{acc}hr_{token}_{cycle}f{fh:03d}.kmz" if fh is not None else None
                 dest = os.path.join(a.out, rel)
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
                 if fname not in present:
@@ -150,6 +170,9 @@ def main():
                     data = get(folder + fname)
                     if not valid_kmz(data):
                         raise ValueError("not a valid KMZ (zip with one .kml)")
+                    data = set_alpha(data)
+                    if not valid_kmz(data):
+                        raise ValueError("alpha rewrite produced an invalid KMZ")
                     open(dest, "wb").write(data)
                     files.append(rel)
                 except Exception as e:
@@ -167,6 +190,7 @@ def main():
         "cycleUtc": cyc.strftime("%Y-%m-%dT%H:%MZ"),
         "cycleFinishedUtc": finished,
         "region": REGION,
+        "fillAlpha": FILL_ALPHA,
         "files": sorted(files),
         "missing": sorted(missing),
         "windows": windows,
