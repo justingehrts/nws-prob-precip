@@ -29,9 +29,12 @@ GitHub; likes questions asked with the "card" UI when it fits). See `README.md` 
 - Product file names are `expected_{qpf,sn,zr}_in` and `prob_{qpf,sn,zr}_exceeding_<amt>_in` (amount like `0p50`, `2p00`, `12p0`).
 - The 48 hr set has only 2 files per product (e.g. `f050`, `f062` for 10Z), so only one 12Z window; 24 hr has 8.
 - Sizes: the published set is about 52 MB per deploy (42 files), well under Pages limits.
-- `latest_cycle.txt` carries a second field, e.g. `2026120912_2505`. It may be minutes and seconds past the hour when the cycle
-  finished (about 24 to 55 min in samples); unverified.
-- Cycle timing observed Dec 9: the 12Z cycle was not up at 12:19Z and was published by 12:30Z.
+- `latest_cycle.txt` carries a second field, e.g. `2026120913_2711`: minutes and seconds past the hour when the cycle finished
+  (verified: the file's Last-Modified was 13:27:11). Dec 9 samples: 10Z finished :54, 11Z :24, 12Z :25, 13Z :27. The KMZ files
+  themselves are written from about :14 to :52 past; WPC keeps only about 4 cycles online.
+- Our lag from WPC publishing to the site was 5 to 7 minutes on the 15-minute schedule (worst case about 18 minutes).
+  Justin decided that is fine: **keep the 15-minute schedule**, no need to tighten it. Later-day cycles (00Z, 06Z, 12Z, 18Z)
+  were not yet measured.
 
 ## Contract with the max-tools tab
 It hardcodes the 14 product names, the three windows and the `status.json` keys `generatedUtc`, `cycle`, `cycleUtc`, `windows`,
@@ -41,7 +44,6 @@ data older than 3 hours from `generatedUtc`.
 ## Open items
 Tracked in the project manager (https://justin-project-manager.fly.dev, repo `justingehrts/nws-prob-precip`):
 - Verify the red-run failure path, the Pages deploy retry and the empty-placeholder path on GitHub; test other products in Max.
-- Tighten the 15-minute schedule once cycle timing is known.
 
 ## Later options
 - More regions (`ak`, `hi`, `pr`), more periods (36, 66, 72 hr), percentiles, more amounts. Each changes the address list: tell
