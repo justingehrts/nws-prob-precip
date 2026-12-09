@@ -35,7 +35,7 @@ cycle and deploy nothing (10 to 20 s); a new cycle is deployed by the next run a
   `Content-Type: application/json`, `User-Agent: nws-prob-precip-cron`
 - Success is HTTP 204 with an empty body. Failure notifications are on in cron-job.org.
 - Token: fine-grained personal access token, this repository only, **Actions: Read and write**, nothing else.
-  It has an expiry date; when it expires the updates stop, and the tab will show "Outdated" after about 3 hours.
+  It is set not to expire. If it is ever revoked, the updates stop and the tab shows "Outdated" after about 3 hours.
   The token lives only in cron-job.org, never in this repo.
 
 ## Verified / not verified
